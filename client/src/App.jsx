@@ -309,54 +309,111 @@ function App() {
     };
   };
 
-  const persistWorkout = async (workout, assignedWorkoutIndex) => {
-    const updated = updatedWorkout(workout, assignedWorkoutIndex);
-    await postWorkout("update", updated, normalizedToken);
-    return updated;
-  };
+  // "editing" is local UI state. An unchanged workout needs no API request.
+  const hasWorkoutChanged = (original, updated) =>
+    original.workout_name !== updated.workout_name ||
+    Number(original.sets) !== updated.sets ||
+    Number(original.reps) !== updated.reps ||
+    Number(original.weight) !== updated.weight ||
+    original.weekday_index !== updated.weekday_index ||
+    original.workout_index !== updated.workout_index;
 
-  const applySavedWorkouts = (savedWorkouts) => {
-    const byId = new Map(savedWorkouts.map((workout) => [workout.id, workout]));
+  const replaceWorkoutRows = (rows) => {
+    const byId = new Map(rows.map((workout) => [workout.id, workout]));
     setWorkouts((currentWorkouts) =>
       currentWorkouts.map((wo) => byId.get(wo.id) ?? wo),
     );
-    clearDrafts(savedWorkouts.map((wo) => wo.id));
   };
 
   const saveWorkout = (id) =>
     runMutation(async () => {
-      const workout = workouts.find((wo) => wo.id === id);
-      if (!workout) throw new Error("Workout not found");
-      const updated = await persistWorkout(workout);
-      applySavedWorkouts([updated]);
-      setSuccessAndErrorMessage("Workout updated");
+      const original = workouts.find((wo) => wo.id === id);
+      if (!original) throw new Error("Workout not found");
+
+      // Validate first, then return the edited row to the workout list instantly.
+      const updated = updatedWorkout(original);
+      replaceWorkoutRows([updated]);
+
+      if (!hasWorkoutChanged(original, updated)) {
+        clearDrafts([id]);
+        setSuccessAndErrorMessage("Workout unchanged");
+        return;
+      }
+
+      setSuccessAndErrorMessage("Saving workout...");
+      try {
+        await postWorkout("update", updated, normalizedToken);
+        clearDrafts([id]);
+        setSuccessAndErrorMessage("Workout updated");
+      } catch (error) {
+        // Restore the edit form and keep its draft if the request fails.
+        replaceWorkoutRows([original]);
+        throw new Error(
+          `Save failed. Your edit was restored. ${error.message}`,
+        );
+      }
     });
 
   const handleSaveAll = () =>
     runMutation(async () => {
       let nextWorkoutIndex = getNextWorkoutIndex();
+      const prepared = [];
+      let invalidCount = 0;
+
+      for (const original of editingWorkouts) {
+        try {
+          // Workouts moved to another day need distinct positions.
+          const assignedIndex =
+            original.weekday_index !== weekdayIndex
+              ? nextWorkoutIndex++
+              : original.workout_index;
+          const updated = updatedWorkout(original, assignedIndex);
+          prepared.push({ original, updated });
+        } catch {
+          // Invalid drafts remain visible for correction.
+          invalidCount++;
+        }
+      }
+
+      if (prepared.length === 0) {
+        setSuccessAndErrorMessage(
+          "No workouts saved. Check the workout name, sets, reps, and weight.",
+        );
+        return;
+      }
+
+      // Optimistically close valid edit forms in one render.
+      replaceWorkoutRows(prepared.map(({ updated }) => updated));
+      setSuccessAndErrorMessage("Saving workouts...");
 
       const results = await Promise.allSettled(
-        editingWorkouts.map((wo) => {
-          // Workouts moved to a different weekday need new, distinct positions.
-          const assignedIndex =
-            wo.weekday_index !== weekdayIndex
-              ? nextWorkoutIndex++
-              : wo.workout_index;
-          return persistWorkout(wo, assignedIndex);
+        prepared.map(async ({ original, updated }) => {
+          if (hasWorkoutChanged(original, updated)) {
+            await postWorkout("update", updated, normalizedToken);
+          }
+          return updated;
         }),
       );
 
-      const savedWorkouts = results
-        .filter((result) => result.status === "fulfilled")
-        .map((result) => result.value);
-      applySavedWorkouts(savedWorkouts);
+      const savedIds = [];
+      const failedRows = [];
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          savedIds.push(result.value.id);
+        } else {
+          failedRows.push(prepared[index].original);
+        }
+      });
 
-      const failures = results.length - savedWorkouts.length;
+      // Retain failed drafts, while keeping successful saves in the program.
+      if (failedRows.length > 0) replaceWorkoutRows(failedRows);
+      clearDrafts(savedIds);
+
+      const failures = invalidCount + failedRows.length;
       setSuccessAndErrorMessage(
         failures === 0
           ? "All workouts saved"
-          : `${failures} workout${failures === 1 ? "" : "s"} failed to save`,
+          : `${failures} workout${failures === 1 ? "" : "s"} not saved. Review the remaining edits.`,
       );
     });
 
@@ -482,10 +539,10 @@ function App() {
   };
 
   useEffect(() => {
-    if (!successAndErrorMessage) return;
+    if (!successAndErrorMessage || isMutating) return;
     const timeoutID = setTimeout(() => setSuccessAndErrorMessage(""), 3000);
     return () => clearTimeout(timeoutID);
-  }, [successAndErrorMessage]);
+  }, [successAndErrorMessage, isMutating]);
 
   useEffect(() => {
     const controller = new AbortController();

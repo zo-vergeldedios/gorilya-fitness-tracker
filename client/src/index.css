@@ -135,14 +135,6 @@ main {
   height: 16px;
 }
 
-.edit-all-button:hover {
-  background: none;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  border-radius: 3px;
-  cursor: pointer;
-}
-
 .rest-timer-countdown {
   flex: 0 0 4ch;
   min-width: 4ch;
@@ -230,6 +222,17 @@ h3 {
   flex-direction: column;
   align-items: center;
   margin: 20px 0;
+}
+
+#edit-workout-container input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+#edit-workout-container input[type="number"]::-webkit-inner-spin-button,
+#edit-workout-container input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .edit-workout-actions {
@@ -329,30 +332,45 @@ ul {
   align-self: start;
   background-color: var(--accent);
   color: white;
-  border: none;
-  padding: 2px 5px;
+  border: 1px solid transparent;
+  padding: 1px 4px;
   border-radius: 3px;
   margin-top: 10px;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
 }
 
 .edit-all-button {
   background-color: var(--accent);
   color: white;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 3px;
-  padding: 4px 6px;
+  padding: 3px 5px;
   font-size: 12px;
   font-weight: 700;
   margin-left: 0;
   align-self: center;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
 }
 
-.edit-all-button:hover {
-  background: none;
-  border: 1px solid var(--accent);
+/* Only colors change on hover; padding and border width stay the same. */
+.edit-button:not(:disabled):hover,
+.edit-all-button:not(:disabled):hover {
+  background-color: transparent;
+  border-color: var(--accent);
   color: var(--accent);
-  border-radius: 3px;
   cursor: pointer;
+}
+
+.edit-button:focus-visible,
+.edit-all-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .save-all-button {
@@ -593,29 +611,11 @@ ul {
     padding: 0;
   }
 
-  .edit-all-button:hover {
-    padding: 3px 4px;
-  }
-
   .edit-all-button {
-    background-color: var(--accent);
     white-space: nowrap;
-    color: white;
-    border: none;
-    border-radius: 3px;
-    padding: 4px 5px;
-    font-size: 9px;
-    font-weight: 700;
-    margin-left: 8px;
-  }
-
-  .edit-all-button:hover {
-    background: none;
-    border: 1px solid var(--accent);
     padding: 3px 4px;
-    color: var(--accent);
-    border-radius: 3px;
-    cursor: pointer;
+    font-size: 9px;
+    margin-left: 8px;
   }
 
   .workout-div {
@@ -643,7 +643,7 @@ ul {
   }
 
   .edit-button {
-    padding: 3px 4px;
+    padding: 2px 3px;
     font-size: 11px;
     margin-left: 4px;
   }
