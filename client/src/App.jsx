@@ -217,6 +217,11 @@ function App() {
     .sort(compareWorkoutOrder);
 
   const hasUsername = normalizedToken !== "";
+  const hasLoadedWorkouts =
+    hasUsername &&
+    !isLoadingWorkouts &&
+    !workoutLoadError &&
+    workouts.length > 0;
   const actionsDisabled = isLoadingWorkouts || isMutating || !!workoutLoadError;
 
   const runMutation = async (action) => {
@@ -763,7 +768,7 @@ function App() {
         </button>
       </div>
 
-      {hasUsername && (
+      {hasLoadedWorkouts && (
         <div className="authenticated-content">
           <div className="workout-day">
             <h2 id="day-of-week-h2">Day of Week:</h2>
